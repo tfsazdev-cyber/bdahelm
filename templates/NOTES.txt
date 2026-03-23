@@ -1,0 +1,18 @@
+BDA Portal deployed successfully!
+
+1. Get the application URL:
+   export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ .Values.app.name }}-frontend --template "{{range .status.loadBalancer.ingress}}{{.ip}}{{end}}")
+   echo http://$SERVICE_IP
+
+2. Default login:
+   Email:    admin@bda.com
+   Password: Admin@123
+
+3. Check all pods are running:
+   kubectl get pods -n {{ .Release.Namespace }}
+
+4. View backend logs:
+   kubectl logs deployment/{{ .Values.app.name }}-backend -n {{ .Release.Namespace }}
+
+5. Connect to database:
+   kubectl exec -it deployment/{{ .Values.app.name }}-database -n {{ .Release.Namespace }} -- psql -U {{ .Values.database.user }} -d {{ .Values.database.name }}

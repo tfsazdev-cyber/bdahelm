@@ -1,0 +1,63 @@
+# ══════════════════════════════════════════════════════════════════
+#  BDA Portal — Helm Values
+#  SECRETS are in a separate Kubernetes Secret (never here)
+# ══════════════════════════════════════════════════════════════════
+
+app:
+  name: bda-app
+
+# ── Frontend ────────────────────────────────────────────────────
+frontend:
+  image: docker.io/tfsazdev/bda-frontend
+  tag: latest
+  replicas: 1
+  port: 80
+  service:
+    type: LoadBalancer
+    port: 80
+
+# ── Backend ─────────────────────────────────────────────────────
+backend:
+  image: docker.io/tfsazdev/bda-backend
+  tag: latest
+  replicas: 1
+  port: 3000
+  service:
+    type: ClusterIP
+    port: 3000
+
+# ── Database (PostgreSQL) ────────────────────────────────────────
+database:
+  image: postgres
+  tag: "16-alpine"
+  replicas: 1
+  port: 5432
+  name: bda
+  user: bda_user
+  storage: 5Gi
+  service:
+    type: ClusterIP
+
+# ── Resource Limits ──────────────────────────────────────────────
+resources:
+  frontend:
+    requests:
+      cpu: "25m"
+      memory: "32Mi"
+    limits:
+      cpu: "100m"
+      memory: "128Mi"
+  backend:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "200m"
+      memory: "256Mi"
+  database:
+    requests:
+      cpu: "50m"
+      memory: "128Mi"
+    limits:
+      cpu: "200m"
+      memory: "512Mi"

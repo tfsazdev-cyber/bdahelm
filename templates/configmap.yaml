@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.app.name }}-nginx
+  namespace: {{ .Release.Namespace }}
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        location /api/ {
+            proxy_pass         http://{{ .Values.app.name }}-backend:{{ .Values.backend.service.port }}/;
+            proxy_http_version 1.1;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout 30s;
+            proxy_send_timeout 30s;
+        }
+
+        location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
+            expires 1y;
+            add_header Cache-Control "public, immutable";
+            access_log off;
+        }
+
+        server_tokens off;
+
+        gzip on;
+        gzip_vary on;
+        gzip_min_length 1024;
+        gzip_types text/plain text/css application/json application/javascript text/xml;
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.app.name }}-db-init
+  namespace: {{ .Release.Namespace }}
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS users (
+      id         SERIAL PRIMARY KEY,
+      first_name VARCHAR(80)  NOT NULL,
+      last_name  VARCHAR(80)  NOT NULL DEFAULT '',
+      email      TEXT         NOT NULL UNIQUE,
+      password   TEXT         NOT NULL,
+      phone      VARCHAR(30)  NOT NULL DEFAULT '',
+      company    VARCHAR(120) NOT NULL DEFAULT '',
+      role       VARCHAR(20)  NOT NULL DEFAULT 'Viewer',
+      status     VARCHAR(20)  NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+      last_login TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      ip_address VARCHAR(45),
+      user_agent TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '24 hours'
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      action     VARCHAR(60) NOT NULL,
+      target_id  INTEGER,
+      details    JSONB,
+      ip_address VARCHAR(45),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_email  ON users(email);
+    CREATE INDEX IF NOT EXISTS idx_users_role   ON users(role);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+    INSERT INTO users (first_name, last_name, email, password, phone, company, role, status)
+    VALUES (
+      'Admin', 'User', 'admin@bda.com',
+      '$2a$10$HwjUuUgXAym78Rv0BR7uQ.FbXA/5PlIklKMn.gkJRAzM90JD4.746',
+      '', 'BDA Corp', 'Admin', 'active'
+    ) ON CONFLICT (email) DO NOTHING;

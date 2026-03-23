@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.app.name }}-db-pvc
+  namespace: {{ .Release.Namespace }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.database.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.app.name }}-database
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.app.name }}-database
+    component: database
+spec:
+  replicas: {{ .Values.database.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Values.app.name }}-database
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.app.name }}-database
+        component: database
+    spec:
+      containers:
+        - name: postgres
+          image: "{{ .Values.database.image }}:{{ .Values.database.tag }}"
+          ports:
+            - containerPort: {{ .Values.database.port }}
+          env:
+            - name: POSTGRES_DB
+              value: "{{ .Values.database.name }}"
+            - name: POSTGRES_USER
+              value: "{{ .Values.database.user }}"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.app.name }}-secrets
+                  key: db-password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+            - name: db-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              cpu: {{ .Values.resources.database.requests.cpu }}
+              memory: {{ .Values.resources.database.requests.memory }}
+            limits:
+              cpu: {{ .Values.resources.database.limits.cpu }}
+              memory: {{ .Values.resources.database.limits.memory }}
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - pg_isready -U {{ .Values.database.user }} -d {{ .Values.database.name }}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - pg_isready -U {{ .Values.database.user }} -d {{ .Values.database.name }}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: {{ .Values.app.name }}-db-pvc
+        - name: db-init
+          configMap:
+            name: {{ .Values.app.name }}-db-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.app.name }}-database
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.app.name }}-database
+    component: database
+spec:
+  type: {{ .Values.database.service.type }}
+  selector:
+    app: {{ .Values.app.name }}-database
+  ports:
+    - name: postgres
+      port: {{ .Values.database.port }}
+      targetPort: {{ .Values.database.port }}
